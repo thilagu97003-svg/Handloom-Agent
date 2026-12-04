@@ -1,6 +1,8 @@
 """Run:  python manage.py seed_store
 Loads categories, 22 demo products with images, coupons, an offer and banners.
-Safe to run again (it will not create duplicates)."""
+Safe to run again: it never creates duplicates, never overwrites price/stock of existing products,
+and it RESTORES any image file that is missing from disk (needed on hosts with temporary storage,
+e.g. Render free tier, where media/ is wiped on every restart)."""
 from datetime import timedelta
 
 from django.conf import settings
@@ -25,6 +27,11 @@ def attach(field, filename):
     return True
 
 
+def file_missing(field):
+    """True when the model has no image or the file is gone from disk."""
+    return (not field) or (not field.storage.exists(field.name))
+
+
 class Command(BaseCommand):
     help = "Load demo products, coupons, offers and banners"
 
@@ -35,7 +42,7 @@ class Command(BaseCommand):
 
         made = 0
         for p in PRODUCTS:
-            prod, created = Product.objects.update_or_create(
+            prod, created = Product.objects.get_or_create(
                 slug=p["slug"],
                 defaults=dict(
                     category=cats[p["category"]], name=p["name"], description=p["description"],
@@ -51,10 +58,17 @@ class Command(BaseCommand):
                     with open(IMG_DIR / f"{p['slug']}-{n}.jpg", "rb") as f:
                         img.image.save(f"{p['slug']}-{n}.jpg", File(f), save=False)
                     img.save()
+            else:
+                # restore image files that were wiped from disk (first two images follow the seed order)
+                for n, img in enumerate(prod.images.order_by("id")[:2], 1):
+                    src = IMG_DIR / f"{p['slug']}-{n}.jpg"
+                    if file_missing(img.image) and src.exists():
+                        with open(src, "rb") as f:
+                            img.image.save(f"{p['slug']}-{n}.jpg", File(f), save=True)
 
         for slug, _ in CATEGORIES:
             c = cats[slug]
-            if not c.image:
+            if file_missing(c.image):
                 first = Product.objects.filter(category=c).first()
                 if first:
                     attach(c.image, f"{first.slug}-1.jpg")
@@ -80,6 +94,12 @@ class Command(BaseCommand):
                 with open(IMG_DIR / f"banner-{i}.jpg", "rb") as f:
                     banner.image.save(f"banner-{i}.jpg", File(f), save=False)
                 banner.save()
+        else:
+            for banner in Banner.objects.all():
+                src = IMG_DIR / f"banner-{banner.order}.jpg"
+                if file_missing(banner.image) and src.exists():
+                    with open(src, "rb") as f:
+                        banner.image.save(f"banner-{banner.order}.jpg", File(f), save=True)
 
         self.stdout.write(self.style.SUCCESS(
             f"Done. {made} new products, {Product.objects.count()} total."))
