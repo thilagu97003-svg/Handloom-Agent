@@ -2,8 +2,8 @@
 
 A full-stack e-commerce web application for authentic handloom products, built with **React (Vite)**, **Django REST Framework**, **PostgreSQL**, a **simulated checkout and payment flow**, and an **AI shopping agent that uses function calling** to search the catalog, compare products and manage the customer's cart.
 
-**Live demo:** `<add your Vercel URL here>`
-**API:** `<add your Render URL here>/api/`
+**Live demo:** `https://handloom-agent.vercel.app`
+**API:** `https://handloom-agent.onrender.com/api/`
 
 ---
 
